@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ONE-TiP - Announcements</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/dashboard.css">
+    <link rel="stylesheet" href="assets/css/announcements.css">
+</head>
+<body>
+    <!-- 
+    Backend Integration Notes:
+    - Check user authentication before loading page
+    - Verify user has 20+ vouches for create announcement button
+    - Load announcements from database with pagination
+    - Real-time updates via WebSocket or polling (optional)
+    
+    Database Tables Required:
+    1. announcements (id, user_id, title, category, description, icon, created_at, updated_at, status)
+    2. announcement_views (id, announcement_id, user_id, viewed_at)
+    3. vouches (id, giver_id, receiver_id, post_id, created_at)
+    -->
+    <meta name="csrf-token" content="<?php echo csrf_token(); ?>">
+    
+    <!-- Navigation Header -->
+    <header class="main-header">
+        <div class="header-container">
+            <div class="logo-section">
+                <img src="Images/LOGO-LONG.png" alt="ONE-TiP" class="header-logo">
+            </div>
+
+            <div class="search-section">
+                <input type="text" id="globalSearch" placeholder="Search announcements..." class="search-input">
+                <button type="button" class="search-btn" id="searchBtn">
+                    <img src="Images/grey-search-bar.svg" alt="Search" class="search-icon">
+                </button>
+            </div>
+
+            <div class="user-section">
+                <button type="button" class="btn-primary create-post-btn" id="createAnnouncementBtn">+ Create Announcement</button>
+
+                <div class="notification-icon" id="notificationIcon">
+                    <span class="notification-badge" id="notificationBadge">3</span>
+                    <img src="Images/notification-icon.svg" alt="Notifications" class="notification-img">
+                </div>
+
+                <div class="user-profile" id="userProfile">
+                    <img src="Images/profile-icon.png" alt="User" class="profile-img" id="userAvatar">
+                    <span class="username" id="displayUsername">@username</span>
+                </div>
+            </div>
+        </div>
+
+        <nav class="nav-tabs">
+            <a href="dashboard.html" class="nav-tab">Dashboard</a>
+            <a href="marketplace.html" class="nav-tab">Marketplace</a>
+            <a href="services.html" class="nav-tab">Services</a>
+            <button class="nav-tab active" data-section="announcements">Announcements</button>
+        </nav>
+    </header>
+
+    <!-- Announcements Section -->
+    <section id="announcements" class="section-content active">
+        <div class="dashboard-container">
+            <div class="section-header" style="margin-bottom: 2rem;">
+                <div>
+                    <h2 style="font-size: 2rem; color: #333; margin-bottom: 0.5rem;">Community Announcements</h2>
+                    <p style="color: #666;">Important updates from verified community members</p>
+                </div>
+            </div>
+
+            <!-- Announcement Filters -->
+            <div class="announcement-filters">
+                <!-- Backend: These filters will be used in SQL WHERE clauses -->
+                <button class="announcement-filter-btn active" data-filter="all">All Announcements</button>
+                <button class="announcement-filter-btn" data-filter="academic">Academic</button>
+                <button class="announcement-filter-btn" data-filter="events">Events</button>
+                <button class="announcement-filter-btn" data-filter="campus">Campus Updates</button>
+                <button class="announcement-filter-btn" data-filter="community">Community</button>
+                <button class="announcement-filter-btn" data-filter="other">Other</button>
+            </div>
+
+            <!-- Announcements Container -->
+            <!-- 
+            Backend API Endpoint: GET /api/announcements
+            Query Parameters:
+            - category: string (all, academic, events, campus, community, other)
+            - page: int (for pagination)
+            - limit: int (default 20)
+            - order: string (newest, oldest, most_viewed)
+            
+            PHP Example Response:
+            {
+                "success": true,
+                "announcements": [
+                    {
+                        "id": 1,
+                        "title": "CLASS SUSPENSION",
+                        "category": "academic",
+                        "author_id": 123,
+                        "author_name": "Admin Office",
+                        "author_department": "Administration",
+                        "author_vouches": 50,
+                        "description": "...",
+                        "icon": "🚨",
+                        "created_at": "2024-01-15 14:30:00",
+                        "views_count": 245
+                    }
+                ],
+                "total_count": 150,
+                "current_page": 1,
+                "total_pages": 8
+            }
+            -->
+            <div id="announcementsContainer">
+                <!-- Announcements will be loaded here -->
+            </div>
+
+            <!-- No Announcements State -->
+            <div id="noAnnouncements" class="no-announcements" style="display: none;">
+                <div class="no-announcements-icon">📢</div>
+                <h3>No Announcements Yet</h3>
+                <p>Be the first to share important updates with the community!</p>
+                <button class="btn-primary" id="createFirstAnnouncement">Create Announcement</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Announcement Details Modal -->
+    <!-- 
+    Backend: When opening modal, increment view count
+    POST /api/announcements/{id}/view
+    -->
+    <div id="announcementModal" class="modal">
+        <div class="modal-content announcement-modal-content">
+            <div class="announcement-modal-header">
+                <div class="announcement-modal-title">
+                    <h2 id="announcementModalTitle">Announcement Title</h2>
+                    <p class="announcement-modal-subtitle" id="announcementModalCategory">Category</p>
+                </div>
+                <button class="announcement-close" id="closeAnnouncementModal">&times;</button>
+            </div>
+
+            <div class="announcement-modal-body">
+                <div class="announcement-info-grid">
+                    <div class="announcement-info-item">
+                        <span class="announcement-info-label">From</span>
+                        <span class="announcement-info-value" id="announcementModalAuthor">Author Name</span>
+                    </div>
+                    <div class="announcement-info-item">
+                        <span class="announcement-info-label">Department</span>
+                        <span class="announcement-info-value" id="announcementModalDepartment">Department</span>
+                    </div>
+                    <div class="announcement-info-item">
+                        <span class="announcement-info-label">Posted</span>
+                        <span class="announcement-info-value" id="announcementModalDate">Date</span>
+                    </div>
+                    <div class="announcement-info-item">
+                        <span class="announcement-info-label">Category</span>
+                        <span class="announcement-info-value" id="announcementModalCategoryFull">Category</span>
+                    </div>
+                </div>
+
+                <div class="announcement-full-description" id="announcementModalDescription">
+                    <!-- Full description will be loaded here -->
+                </div>
+            </div>
+
+            <div class="announcement-actions-footer">
+                <button class="btn-secondary" id="dismissAnnouncementBtn">Close</button>
+                <!-- Backend: Get contact info from users table -->
+                <button class="btn-primary" id="contactAnnouncerBtn">Contact Announcer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Profile Dropdown -->
+    <div id="userProfileDropdown" class="profile-dropdown" style="display: none;">
+        <div class="profile-header">
+            <img src="Images/profile-icon.png" alt="User" class="dropdown-avatar">
+            <div class="profile-details">
+                <div class="profile-name" id="profileName">User Name</div>
+                <div class="profile-email" id="profileEmail">user@tip.edu.ph</div>
+            </div>
+        </div>
+        <div class="profile-menu">
+            <a href="edit-profile.html" class="menu-item" data-action="edit-profile">
+                <img src="Images/profile-icon.svg" alt="Edit Profile" class="menu-icon-img">
+                Edit Profile
+            </a>
+            <a href="#" class="menu-item" data-action="settings">
+                <img src="Images/gear-icon.svg" alt="Settings" class="menu-icon-img">
+                Settings
+            </a>
+            <a href="help-support.html" class="menu-item" data-action="help">
+                <img src="Images/question-mark-icon.svg" alt="Help" class="menu-icon-img">
+                Help & Support
+            </a>
+            <hr>
+            <a href="#" class="menu-item" data-action="logout">
+                <img src="Images/exit-icon.svg" alt="Logout" class="menu-icon-img">
+                Logout
+            </a>
+        </div>
+    </div>
+
+    <!-- Notification Panel -->
+    <div id="notificationPanel" class="notification-panel" style="display: none;">
+        <div class="notification-header">
+            <h3>Notifications</h3>
+            <span class="notification-count" id="notificationCount">3 unread notifications</span>
+            <div class="notification-actions">
+                <button class="notification-btn active" data-filter="all">All</button>
+                <button class="notification-btn" data-filter="unread">Unread (3)</button>
+                <button class="notification-btn" id="markAllRead">Mark all read</button>
+            </div>
+        </div>
+        <div class="notification-list" id="notificationList">
+            <!-- Notifications will be loaded here -->
+        </div>
+    </div>
+
+    <!-- JavaScript Files -->
+    <script src="assets/js/auth.js"></script>
+    <script src="assets/js/announcements.js"></script>
+    <script src="assets/js/notifications.js"></script>
+</body>
+</html>
